@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Campaign System</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <h1>📧 Email Campaign</h1>
+            <p>Send personalized emails to multiple recipients</p>
+        </header>
+
+        <!-- Upload Step -->
+        <section class="upload-step">
+            <h2>Upload Recipients</h2>
+            <p>Upload CSV or Excel file with Name and Email columns</p>
+            
+            <div class="upload-area" id="uploadArea">
+                <div class="upload-icon">📁</div>
+                <p>Drag & drop file here or click to browse</p>
+                <input type="file" id="fileInput" accept=".csv,.xls,.xlsx,.xlsm,.xltx,.xltm" style="display: none;">
+            </div>
+            
+            <div id="uploadStatus" class="status"></div>
+            <div class="upload-preview" id="uploadPreview" style="display: none;">
+                <div class="table-header-bar">
+                    <div class="table-title-group">
+                        <h3>Preview</h3>
+                        <span id="previewCountBadge" class="count-badge">0 records</span>
+                    </div>
+                    <div class="table-controls">
+                        <input type="search" id="previewSearch" class="search-box" placeholder="Search name or email...">
+                    </div>
+                </div>
+                <div class="table-wrapper">
+                    <table class="preview-table">
+                        <thead><tr><th>#</th><th>Name</th><th>Email</th></tr></thead>
+                        <tbody id="previewBody"></tbody>
+                    </table>
+                </div>
+                <div class="pagination-bar" id="previewPagination"></div>
+            </div>
+            
+            <div class="step-actions">
+                <button class="btn btn-primary" id="btnUpload" onclick="showCompose()" disabled>Upload File</button>
+            </div>
+        </section>
+
+        <!-- Compose Step -->
+        <section class="compose-step" style="display: none;">
+            <h2>Compose Email</h2>
+            
+            <div class="form-group">
+                <label>Subject</label>
+                <input type="text" id="subject" placeholder="Welcome {% raw %}{{name}}{% endraw %}!" value="Welcome {% raw %}{{name}}{% endraw %}!">
+            </div>
+            
+            <div class="form-group">
+                <label>Email Body</label>
+                <textarea id="body" rows="5" placeholder="Dear {% raw %}{{name}}{% endraw %},&#10;&#10;Thank you for participating!&#10;&#10;Best regards, Team">{% raw %}{{name}}{% endraw %},
+
+Thank you for participating!
+
+Best regards,
+Team</textarea>
+                <small class="hint">Use <code>{% raw %}{{name}}{% endraw %}</code> and <code>{% raw %}{{email}}{% endraw %}</code> placeholders</small>
+            </div>
+
+            <div class="form-group">
+                <label>Live Personalized Preview <span id="previewRecipientLabel" class="hint" style="display:inline;margin-left:6px;"></span></label>
+                <div id="composePreview" class="current-recipient" style="white-space: pre-wrap;"></div>
+            </div>
+            
+            <div class="btn-group">
+                <button class="btn btn-secondary" onclick="showUpload()">← Back to Upload</button>
+                <button class="btn btn-success" onclick="sendCampaign()" id="sendBtn" style="display:none;">
+                    Send Campaign
+                </button>
+            </div>
+        </section>
+
+        <!-- Results Step -->
+        <section class="results-step" style="display: none;">
+            <h2>Delivery Results</h2>
+            <div class="results-container">
+                <div class="summary" id="summary"></div>
+                <div class="progress-container">
+                    <div class="progress-bar" id="progressBar"><div class="progress-fill" id="fill"></div></div>
+                    <div class="progress-text" id="progressText">0 / 0</div>
+                </div>
+                
+                <div class="current-recipient" id="currentRecipient"></div>
+                
+                <div class="table-header-bar">
+                    <div class="table-title-group">
+                        <h3>Delivery Log</h3>
+                        <span id="resultsCountBadge" class="count-badge">0 records</span>
+                    </div>
+                    <div class="table-controls">
+                        <input type="search" id="resultsSearch" class="search-box" placeholder="Search name or email...">
+                        <select id="resultsStatusFilter" class="filter-select">
+                            <option value="all">All Statuses</option>
+                            <option value="sent">Sent</option>
+                            <option value="failed">Failed</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="table-wrapper">
+                    <table class="results-table">
+                        <thead>
+                            <tr><th>#</th><th>Recipient</th><th>Name</th><th>Status</th><th>Time</th></tr>
+                        </thead>
+                        <tbody id="resultsBody"></tbody>
+                    </table>
+                </div>
+
+                <div class="pagination-bar" id="resultsPagination"></div>
+                
+                <div class="step-actions">
+                    <button class="btn btn-secondary" onclick="showUpload()">New Campaign</button>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script src="/static/js/script.js"></script>
+</body>
+</html>
