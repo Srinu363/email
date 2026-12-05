@@ -401,7 +401,14 @@ function sendCampaign() {
             is_html: false
         })
     })
-    .then(r => r.json())
+    .then(async r => {
+        const contentType = r.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+            const text = await r.text();
+            throw new Error(`Server error (${r.status}): ${text.slice(0, 120)}`);
+        }
+        return r.json();
+    })
     .then(data => {
         if (data.success) {
             const completedTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -428,7 +435,10 @@ function sendCampaign() {
     })
     .catch(err => {
         console.error('Send error:', err);
-        alert('Network error. Please try again.');
+        const msg = err instanceof TypeError
+            ? 'Network error. Please check your connection and try again.'
+            : (err.message || 'Failed to send campaign.');
+        alert(msg);
         showCompose();
     });
 }

@@ -82,13 +82,13 @@ class EmailService:
             if not self.smtp_user or not self.smtp_pass:
                 raise ValueError('SMTP credentials not configured (SMTP_USERNAME / SMTP_PASSWORD missing)')
 
-            # Send via SMTP
+            # Send via SMTP (short timeout avoids Render/Gunicorn HTTP proxy timeouts)
             if self.smtp_port == 465:
-                with smtplib.SMTP_SSL(self.smtp_host, self.smtp_port, timeout=20) as server:
+                with smtplib.SMTP_SSL(self.smtp_host, self.smtp_port, timeout=8) as server:
                     server.login(self.smtp_user, self.smtp_pass)
                     server.send_message(msg)
             else:
-                with smtplib.SMTP(self.smtp_host, self.smtp_port, timeout=20) as server:
+                with smtplib.SMTP(self.smtp_host, self.smtp_port, timeout=8) as server:
                     server.ehlo()
                     server.starttls()
                     server.ehlo()
