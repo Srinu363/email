@@ -154,7 +154,7 @@ function renderResultsTable() {
                 <td>${start + i + 1}</td>
                 <td>${escapeHtml(r.recipient?.email || '')}</td>
                 <td>${escapeHtml(r.recipient?.name || '')}</td>
-                <td><span class="status-badge ${statusClass}">${statusText}</span></td>
+                <td><span class="status-badge ${statusClass}" title="${escapeHtml(r.message || '')}">${statusText}</span></td>
                 <td>${escapeHtml(r.time || '')}</td>
             </tr>`;
     }).join('');

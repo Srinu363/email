@@ -79,12 +79,21 @@ class EmailService:
                 msg['To'] = recipient['email']
                 msg.attach(MIMEText(personalized_body, 'plain'))
             
+            if not self.smtp_user or not self.smtp_pass:
+                raise ValueError('SMTP credentials not configured (SMTP_USERNAME / SMTP_PASSWORD missing)')
+
             # Send via SMTP
-            with smtplib.SMTP(self.smtp_host, self.smtp_port) as server:
-                server.ehlo()
-                server.starttls()
-                server.login(self.smtp_user, self.smtp_pass)
-                server.send_message(msg)
+            if self.smtp_port == 465:
+                with smtplib.SMTP_SSL(self.smtp_host, self.smtp_port, timeout=20) as server:
+                    server.login(self.smtp_user, self.smtp_pass)
+                    server.send_message(msg)
+            else:
+                with smtplib.SMTP(self.smtp_host, self.smtp_port, timeout=20) as server:
+                    server.ehlo()
+                    server.starttls()
+                    server.ehlo()
+                    server.login(self.smtp_user, self.smtp_pass)
+                    server.send_message(msg)
             
             result['success'] = True
             result['message'] = 'Email sent successfully'
@@ -109,7 +118,7 @@ class EmailService:
                 'error': result['message'],
                 'timestamp': result['timestamp']
             })
-        except smtplib.SMTPDataRejected as e:
+        except smtplib.SMTPDataError as e:
             result['message'] = f'Data rejected: {str(e)}'
             self.failed_history.append({
                 'recipient': recipient,
