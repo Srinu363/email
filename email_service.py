@@ -3,9 +3,15 @@ Email Service Module
 Handles SMTP configuration and email sending functionality.
 """
 
+import base64
+import json
 import os
 import smtplib
 import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.base import MIMEBase
@@ -25,8 +31,65 @@ class EmailService:
         self.smtp_pass = smtp_pass or os.environ.get('SMTP_PASSWORD', '')
         self.from_name = from_name or os.environ.get('SMTP_FROM_NAME', 'Email Campaign')
         self.from_email = self.smtp_user
+        self.gmail_client_id = os.environ.get('GMAIL_CLIENT_ID', '').strip()
+        self.gmail_client_secret = os.environ.get('GMAIL_CLIENT_SECRET', '').strip()
+        self.gmail_refresh_token = os.environ.get('GMAIL_REFRESH_TOKEN', '').strip()
+        self._gmail_access_token = None
+        self._gmail_token_expiry = 0
         self.sent_history = []
         self.failed_history = []
+
+    def _use_gmail_api(self) -> bool:
+        """Return True when Gmail OAuth2 HTTPS credentials are configured."""
+        return bool(self.gmail_client_id and self.gmail_client_secret and self.gmail_refresh_token)
+
+    def _get_gmail_access_token(self) -> str:
+        """Fetch or reuse a Gmail OAuth2 access token using the refresh token."""
+        if self._gmail_access_token and time.time() < self._gmail_token_expiry - 30:
+            return self._gmail_access_token
+
+        payload = urllib.parse.urlencode({
+            'client_id': self.gmail_client_id,
+            'client_secret': self.gmail_client_secret,
+            'refresh_token': self.gmail_refresh_token,
+            'grant_type': 'refresh_token'
+        }).encode('utf-8')
+
+        req = urllib.request.Request(
+            'https://oauth2.googleapis.com/token',
+            data=payload,
+            headers={'Content-Type': 'application/x-www-form-urlencoded'},
+            method='POST'
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode('utf-8'))
+
+        token = data.get('access_token')
+        if not token:
+            raise ValueError('Failed to obtain Gmail access_token')
+
+        self._gmail_access_token = token
+        self._gmail_token_expiry = time.time() + int(data.get('expires_in', 3600))
+        return token
+
+    def _send_via_gmail_api(self, msg) -> None:
+        """Send an email message via Gmail REST API over HTTPS (port 443)."""
+        access_token = self._get_gmail_access_token()
+        raw_message = base64.urlsafe_b64encode(msg.as_bytes()).decode('ascii')
+        body = json.dumps({'raw': raw_message}).encode('utf-8')
+
+        req = urllib.request.Request(
+            'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
+            data=body,
+            headers={
+                'Authorization': f'Bearer {access_token}',
+                'Content-Type': 'application/json'
+            },
+            method='POST'
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            if resp.status not in (200, 201, 202):
+                raise RuntimeError(f'Gmail API returned HTTP {resp.status}')
     
     def template_variables(self, template: str, recipient: Dict) -> str:
         """Replace template placeholders with recipient data."""
@@ -79,21 +142,24 @@ class EmailService:
                 msg['To'] = recipient['email']
                 msg.attach(MIMEText(personalized_body, 'plain'))
             
-            if not self.smtp_user or not self.smtp_pass:
-                raise ValueError('SMTP credentials not configured (SMTP_USERNAME / SMTP_PASSWORD missing)')
-
-            # Send via SMTP (short timeout avoids Render/Gunicorn HTTP proxy timeouts)
-            if self.smtp_port == 465:
-                with smtplib.SMTP_SSL(self.smtp_host, self.smtp_port, timeout=8) as server:
-                    server.login(self.smtp_user, self.smtp_pass)
-                    server.send_message(msg)
+            if self._use_gmail_api():
+                self._send_via_gmail_api(msg)
             else:
-                with smtplib.SMTP(self.smtp_host, self.smtp_port, timeout=8) as server:
-                    server.ehlo()
-                    server.starttls()
-                    server.ehlo()
-                    server.login(self.smtp_user, self.smtp_pass)
-                    server.send_message(msg)
+                if not self.smtp_user or not self.smtp_pass:
+                    raise ValueError('SMTP credentials not configured (SMTP_USERNAME / SMTP_PASSWORD missing)')
+
+                # Send via SMTP (short timeout avoids Render/Gunicorn HTTP proxy timeouts)
+                if self.smtp_port == 465:
+                    with smtplib.SMTP_SSL(self.smtp_host, self.smtp_port, timeout=8) as server:
+                        server.login(self.smtp_user, self.smtp_pass)
+                        server.send_message(msg)
+                else:
+                    with smtplib.SMTP(self.smtp_host, self.smtp_port, timeout=8) as server:
+                        server.ehlo()
+                        server.starttls()
+                        server.ehlo()
+                        server.login(self.smtp_user, self.smtp_pass)
+                        server.send_message(msg)
             
             result['success'] = True
             result['message'] = 'Email sent successfully'
@@ -104,6 +170,14 @@ class EmailService:
                 'timestamp': result['timestamp']
             })
             
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode('utf-8', errors='replace')
+            result['message'] = f'Gmail API error ({e.code}): {err_body}'
+            self.failed_history.append({
+                'recipient': recipient,
+                'error': result['message'],
+                'timestamp': result['timestamp']
+            })
         except smtplib.SMTPAuthenticationError as e:
             result['message'] = f'Authentication failed: {str(e)}'
             self.failed_history.append({
