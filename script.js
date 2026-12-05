@@ -136,7 +136,7 @@ function renderResultsTable() {
     }
 
     if (filtered.length === 0) {
-        resultsBody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#64748b;">No delivery records match your filter</td></tr>`;
+        resultsBody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#64748b;">No delivery records match your filter</td></tr>`;
         renderPagination(resultsPagination, 0, 1, () => {});
         return;
     }
@@ -155,6 +155,7 @@ function renderResultsTable() {
                 <td>${escapeHtml(r.recipient?.email || '')}</td>
                 <td>${escapeHtml(r.recipient?.name || '')}</td>
                 <td><span class="status-badge ${statusClass}" title="${escapeHtml(r.message || '')}">${statusText}</span></td>
+                <td>${escapeHtml(r.message || '-')}</td>
                 <td>${escapeHtml(r.time || '')}</td>
             </tr>`;
     }).join('');
